@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Digital Lifafa — Super Admin & Player System</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-2: #0b1220;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #f59e0b;
+      --accent-2: #10b981;
+      --danger: #ef4444;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 14px;
+      line-height: 1.45;
+    }
+    .container { max-width: 980px; margin: 0 auto; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    h1, h2, h3 { margin: 0 0 10px 0; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+    input, select, button {
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      font-size: 15px;
+    }
+    input, select {
+      background: var(--card-2);
+      color: var(--text);
+      width: 100%;
+    }
+    button {
+      background: var(--accent);
+      color: #090d16;
+      font-weight: 700;
+      cursor: pointer;
+      border: none;
+    }
+    button.green { background: var(--accent-2); color: #05130d; }
+    button.red { background: var(--danger); color: #fff; }
+    button.ghost { background: #334155; color: #f8fafc; }
+    .badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      background: #334155;
+    }
+    .num-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .num-btn {
+      background: var(--card-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 10px 6px;
+      font-size: 14px;
+      font-weight: 700;
+      border-radius: 10px;
+    }
+    .num-btn.picked {
+      border-color: var(--accent);
+      background: rgba(245, 158, 11, 0.16);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+      font-size: 14px;
+    }
+    th, td {
+      border-bottom: 1px solid var(--border);
+      padding: 8px 6px;
+      text-align: left;
+    }
+    .muted { color: var(--muted); font-size: 13px; }
+    .hidden { display: none; }
+    .prize-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr auto;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+  <div class="card">
+    <div class="row" style="justify-content:space-between;">
+      <div>
+        <h1>🎁 Digital Lifafa</h1>
+        <div class="muted">1 Token = 50 Points • Auto-Return to Admin Pool • Manual Result & Equal Split</div>
+      </div>
+      <div id="statusBadge" class="badge">Phase: REGISTRATION</div>
+    </div>
+  </div>
+
+  <!-- LOGIN CARD -->
+  <div id="loginCard" class="card">
+    <h2>लॉगिन करें</h2>
+    <div class="grid-2">
+      <div>
+        <label class="muted">User ID (Super Admin के लिए: SUPERADMIN)</label>
+        <input id="loginId" placeholder="जैसे: SUPERADMIN या U0001" />
+      </div>
+      <div>
+        <label class="muted">Password</label>
+        <input id="loginPass" type="password" placeholder="पासवर्ड डालें" />
+      </div>
+    </div>
+    <div style="margin-top:12px;" class="row">
+      <button onclick="loginUser()">Login</button>
+      <span id="loginMsg" class="muted"></span>
+    </div>
+  </div>
+
+  <!-- MAIN APP -->
+  <div id="appArea" class="hidden">
+    <div class="card">
+      <div class="row" style="justify-content:space-between;">
+        <div>
+          <strong id="whoAmI"></strong>
+          <div class="muted" id="walletInfo"></div>
+        </div>
+        <div class="row">
+          <button class="ghost" onclick="openPassBox()">पासवर्ड बदलें</button>
+          <button class="red" onclick="logoutUser()">Logout</button>
+        </div>
+      </div>
+
+      <div id="passBox" class="hidden" style="margin-top:12px; padding-top:12px; border-top:1px solid var(--border);">
+        <div class="grid-2">
+          <input id="oldPass" type="password" placeholder="पुराना पासवर्ड" />
+          <input id="newPass" type="password" placeholder="नया पासवर्ड" />
+        </div>
+        <div style="margin-top:8px;" class="row">
+          <button class="green" onclick="changeOwnPassword()">नया पासवर्ड सेव करें</button>
+          <span id="passMsg" class="muted"></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- GAME SUMMARY -->
+    <div class="card">
+      <h3>मौजूदा राउंड का हाल</h3>
+      <div class="grid-2">
+        <div>कुल बिके टोकन: <strong id="totalTokensView">0</strong></div>
+        <div>कुल नंबर ग्रिड: <strong id="gridRangeView">0001 – 0000</strong></div>
+        <div>Admin Pool पॉइंट्स: <strong id="adminPoolView">0</strong></div>
+        <div>आपके चुने नंबर: <strong id="myPicksView">-</strong></div>
+      </div>
+    </div>
+
+    <!-- PLAYER ACTIONS -->
+    <div id="playerCard" class="card">
+      <h3>टोकन और नंबर चुनें</h3>
+      <div class="row">
+        <div style="flex:1; min-width:160px;">
+          <label class="muted">कितने टोकन लेने हैं? (1 टोकन = 50 पॉइंट्स)</label>
+          <input id="buyTokenQty" type="number" min="1" value="1" />
+        </div>
+        <div style="align-self:flex-end;">
+          <button class="green" onclick="buyTokens()">टोकन खरीदें (Auto-Return)</button>
+        </div>
+      </div>
+      <div id="playerMsg" class="muted" style="margin-top:8px;"></div>
+
+      <div style="margin-top:14px;">
+        <div class="muted">नंबर ग्रिड (एक ही नंबर को जितनी बार चाहें चुन सकते हैं):</div>
+        <div id="numberGrid" class="num-grid"></div>
+      </div>
+    </div>
+
+    <!-- SUPER ADMIN PANEL -->
+    <div id="adminCard" class="card hidden">
+      <h2>👑 Super Admin कंट्रोल पैनल</h2>
+
+      <div class="grid-2">
+        <!-- Phase & Pool -->
+        <div class="card" style="background:var(--card-2); margin:0;">
+          <h3>गेम फेज़ व Pool</h3>
+          <div class="row">
+            <select id="phaseSelect">
+              <option value="REGISTRATION">REGISTRATION (टोकन जारी)</option>
+              <option value="PICKING">PICKING (नंबर चुनना)</option>
+              <option value="LOCKED">LOCKED (लॉक)</option>
+              <option value="RESULT_DECLARED">RESULT_DECLARED (रिज़ल्ट घोषित)</option>
+            </select>
+            <button onclick="updatePhase()">Phase बदलें</button>
+          </div>
+          <div class="row" style="margin-top:10px;">
+            <input id="addPoolPts" type="number" placeholder="Admin Pool में पॉइंट्स जोड़ें" />
+            <button class="green" onclick="addPointsToPool()">Pool जोड़ें</button>
+          </div>
+          <div style="margin-top:10px;">
+            <button class="red" onclick="resetForNewRound()">नया राउंड शुरू करें (नंबर/रिज़ल्ट रीसेट)</button>
+          </div>
+        </div>
+
+        <!-- User Management -->
+        <div class="card" style="background:var(--card-2); margin:0;">
+          <h3>यूज़र ID व पॉइंट्स</h3>
+          <div class="grid-2">
+            <input id="newUid" placeholder="नई User ID (जैसे U0001)" />
+            <input id="newUpass" placeholder="Password" />
+          </div>
+          <div class="row" style="margin-top:8px;">
+            <input id="newUpts" type="number" placeholder="शुरुआती पॉइंट्स (जैसे 500)" />
+            <button class="green" onclick="createOrUpdateUser()">ID बनाएं / पॉइंट्स दें</button>
+          </div>
+          <div class="row" style="margin-top:10px;">
+            <input id="targetUid" placeholder="Target User ID" />
+            <input id="resetPassVal" placeholder="नया Password (रीसेट हेतु)" />
+            <button class="ghost" onclick="adminResetPass()">Pass Reset</button>
+            <button class="red" onclick="toggleBlockUser()">Block/Unblock</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- MANUAL RESULT PANEL -->
+      <div class="card" style="background:var(--card-2); margin-top:12px;">
+        <h3>🏆 मैन्युअल रिज़ल्ट डालें (आप खुद नंबर और इनाम तय करें)</h3>
+        <div id="prizeInputs">
+          <div class="prize-row">
+            <input class="p-num" placeholder="नंबर (जैसे 0040)" />
+            <input class="p-pts" type="number" placeholder="इनामी पॉइंट्स (जैसे 5000)" />
+            <button class="ghost" onclick="this.parentElement.remove()">हटाएं</button>
+          </div>
+        </div>
+        <div class="row" style="margin-top:8px;">
+          <button class="ghost" onclick="addPrizeRow()">+ एक और इनामी नंबर जोड़ें</button>
+          <button onclick="previewResult()">हिसाब देखें (Preview)</button>
+          <button class="green" onclick="distributeManualResult()">रिज़ल्ट घोषित करें व इनाम बांटें</button>
+        </div>
+        <div id="resultPreviewBox" style="margin-top:12px;"></div>
+      </div>
+
+      <!-- USERS LIST -->
+      <div style="margin-top:12px;">
+        <h3>सभी यूज़र्स की स्थिति</h3>
+        <div id="usersTableWrap"></div>
+      </div>
+    </div>
+
+    <!-- LEDGER -->
+    <div class="card">
+      <h3>📒 Ledger (लेन-देन का रिकॉर्ड)</h3>
+      <div id="ledgerWrap"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Firebase SDK -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script>
+  const firebaseConfig = {
+    apiKey: "REPLACE_WITH_YOUR_API_KEY",
+    authDomain: "digital-lifafa-srk.firebaseapp.com",
+    databaseURL: "https://digital-lifafa-srk-default-rtdb.firebaseio.com",
+    projectId: "digital-lifafa-srk",
+    storageBucket: "digital-lifafa-srk.appspot.com",
+    messagingSenderId: "REPLACE_WITH_SENDER_ID",
+    appId: "REPLACE_WITH_APP_ID"
+  };
+
+  // अगर आपने पहले से पूरा firebaseConfig नोट्स में सेव रखा है, तो ऊपर वाले ऑब्जेक्ट को उससे बदल दें
+  if (!firebase.apps.length) {
+    firebase.initializeApp(firebaseConfig);
+  }
+  const db = firebase.database();
+
+  const TOKEN_COST = 50;
+  let currentUser = null;
+  let state = {
+    phase: "REGISTRATION",
+    adminPool: 10000,
+    totalTokens: 0,
+    users: {
+      SUPERADMIN: { password: "admin123", points: 0, blocked: false, role: "SUPERADMIN", tokens: 0 }
+    },
+    picks: [], // { uid, num, time }
+    ledger: [],
+    lastResultSummary: []
+  };
+
+  function pad4(n) {
+    return String(n).padStart(4, "0");
+  }
+
+  function initDefaultsIfEmpty() {
+    db.ref("lifafaState").get().then((snap) => {
+      if (!snap.exists()) {
+        db.ref("lifafaState").set(state);
+      }
+    });
+  }
+
+  db.ref("lifafaState").on("value", (snap) => {
+    if (snap.exists()) {
+      const data = snap.val();
+      state = {
+        phase: data.phase || "REGISTRATION",
+        adminPool: Number(data.adminPool || 0),
+        totalTokens: Number(data.totalTokens || 0),
+        users: data.users || state.users,
+        picks: Array.isArray(data.picks) ? data.picks : [],
+        ledger: Array.isArray(data.ledger) ? data.ledger : [],
+        lastResultSummary: Array.isArray(data.lastResultSummary) ? data.lastResultSummary : []
+      };
+      renderAll();
+    }
+  });
+
+  function pushLedger(entry) {
+    state.ledger.unshift({
+      ...entry,
+      time: new Date().toLocaleString("hi-IN")
+    });
+    if (state.ledger.length > 200) state.ledger.length = 200;
+  }
+
+  function saveState() {
+    return db.ref("lifafaState").set(state);
+  }
+
+  function loginUser() {
+    const uid = document.getElementById("loginId").value.trim();
+    const pass = document.getElementById("loginPass").value;
+    const msg = document.getElementById("loginMsg");
+    const u = state.users[uid];
+
+    if (!u || u.password !== pass) {
+      msg.textContent = "गलत User ID या Password!";
+      return;
+    }
+    if (u.blocked) {
+      msg.textContent = "यह ID Super Admin द्वारा ब्लॉक की गई है।";
+      return;
+    }
+    currentUser = uid;
+    msg.textContent = "";
+    document.getElementById("loginCard").classList.add("hidden");
+    document.getElementById("appArea").classList.remove("hidden");
+    renderAll();
+  }
+
+  function logoutUser() {
+    currentUser = null;
+    document.getElementById("appArea").classList.add("hidden");
+    document.getElementById("loginCard").classList.remove("hidden");
+  }
+
+  function openPassBox() {
+    document.getElementById("passBox").classList.toggle("hidden");
+  }
+
+  function changeOwnPassword() {
+    const oldP = document.getElementById("oldPass").value;
+    const newP = document.getElementById("newPass").value.trim();
+    const msg = document.getElementById("passMsg");
+    const u = state.users[currentUser];
+    if (!u || u.password !== oldP) {
+      msg.textContent = "पुराना पासवर्ड सही नहीं है।";
+      return;
+    }
+    if (!newP) {
+      msg.textContent = "नया पासवर्ड खाली न रखें।";
+      return;
+    }
+    u.password = newP;
+    saveState().then(() => {
+      msg.textContent = "पासवर्ड अपडेट हो गया!";
+      document.getElementById("oldPass").value = "";
+      document.getElementById("newPass").value = "";
+    });
+  }
+
+  function buyTokens() {
+    const msg = document.getElementById("playerMsg");
+    if (state.phase !== "REGISTRATION") {
+      msg.textContent = "अभी टोकन रजिस्ट्रेशन बंद है।";
+      return;
+    }
+    const qty = parseInt(document.getElementById("buyTokenQty").value, 10);
+    if (!qty || qty < 1) {
+      msg.textContent = "कम से कम 1 टोकन चुनें।";
+      return;
+    }
+    const u = state.users[currentUser];
+    const cost = qty * TOKEN_COST;
+    if (Number(u.points || 0) < cost) {
+      msg.textContent = `पर्याप्त पॉइंट्स नहीं हैं। ${qty} टोकन के लिए ${cost} पॉइंट्स चाहिए।`;
+      return;
+    }
+    u.points = Number(u.points) - cost;
+    u.tokens = Number(u.tokens || 0) + qty;
+    state.totalTokens = Number(state.totalTokens) + qty;
+    state.adminPool = Number(state.adminPool) + cost; // Auto-Return
+
+    pushLedger({
+      type: "TOKEN_AUTO_RETURN",
+      detail: `${currentUser} ने ${qty} टोकन लिए (-${cost} pts), Auto-Return से Admin Pool में +${cost} pts जुड़े`
+    });
+
+    saveState().then(() => {
+      msg.textContent = `${qty} टोकन मिल गए! ${cost} पॉइंट्स कटकर Admin Pool में जुड़ गए।`;
+    });
+  }
+
+  function pickNumber(numStr) {
+    const msg = document.getElementById("playerMsg");
+    if (state.phase !== "PICKING") {
+      msg.textContent = "अभी नंबर चुनने का समय नहीं है।";
+      return;
+    }
+    const u = state.users[currentUser];
+    const myCount = state.picks.filter((p) => p.uid === currentUser).length;
+    const allowed = Number(u.tokens || 0);
+    if (myCount >= allowed) {
+      msg.textContent = `आपके पास ${allowed} टोकन हैं, आप ${allowed} नंबर ही चुन सकते हैं।`;
+      return;
+    }
+    state.picks.push({
+      uid: currentUser,
+      num: numStr,
+      time: new Date().toLocaleTimeString("hi-IN")
+    });
+    pushLedger({
+      type: "NUMBER_PICK",
+      detail: `${currentUser} ने नंबर ${numStr} चुना`
+    });
+    saveState().then(() => {
+      msg.textContent = `नंबर ${numStr} दर्ज हो गया!`;
+    });
+  }
+
+  function updatePhase() {
+    state.phase = document.getElementById("phaseSelect").value;
+    pushLedger({ type: "PHASE_CHANGE", detail: `Phase बदला गया: ${state.phase}` });
+    saveState();
+  }
+
+  function addPointsToPool() {
+    const pts = parseInt(document.getElementById("addPoolPts").value, 10);
+    if (!pts) return;
+    state.adminPool = Number(state.adminPool) + pts;
+    pushLedger({ type: "POOL_ADD", detail: `Admin Pool में ${pts} पॉइंट्स जोड़े गए` });
+    document.getElementById("addPoolPts").value = "";
+    saveState();
+  }
+
+  function createOrUpdateUser() {
+    const uid = document.getElementById("newUid").value.trim();
+    const pass = document.getElementById("newUpass").value.trim() || "1234";
+    const pts = parseInt(document.getElementById("newUpts").value, 10) || 0;
+    if (!uid) return;
+    if (!state.users[uid]) {
+      state.users[uid] = { password: pass, points: pts, blocked: false, role: "USER", tokens: 0 };
+      pushLedger({ type: "USER_CREATE", detail: `नई ID बनी: ${uid} (${pts} pts)` });
+    } else {
+      state.users[uid].points = Number(state.users[uid].points || 0) + pts;
+      if (document.getElementById("newUpass").value.trim()) {
+        state.users[uid].password = pass;
+      }
+      pushLedger({ type: "POINTS_CREDIT", detail: `${uid} को ${pts} पॉइंट्स दिए गए` });
+    }
+    saveState();
+  }
+
+  function adminResetPass() {
+    const uid = document.getElementById("targetUid").value.trim();
+    const np = document.getElementById("resetPassVal").value.trim();
+    if (!uid || !np || !state.users[uid]) return;
+    state.users[uid].password = np;
+    pushLedger({ type: "PASS_RESET", detail: `Super Admin ने ${uid} का पासवर्ड रीसेट किया` });
+    saveState();
+  }
+
+  function toggleBlockUser() {
+    const uid = document.getElementById("targetUid").value.trim();
+    if (!uid || !state.users[uid] || uid === "SUPERADMIN") return;
+    state.users[uid].blocked = !state.users[uid].blocked;
+    pushLedger({
+      type: state.users[uid].blocked ? "USER_BLOCK" : "USER_UNBLOCK",
+      detail: `${uid} को ${state.users[uid].blocked ? "ब्लॉक" : "अनब्लॉक"} किया गया`
+    });
+    saveState();
+  }
+
+  function addPrizeRow() {
+    const div = document.createElement("div");
+    div.className = "prize-row";
+    div.innerHTML = `
+      <input class="p-num" placeholder="नंबर (जैसे 0089)" />
+      <input class="p-pts" type="number" placeholder="इनामी पॉइंट्स (जैसे 4000)" />
+      <button class="ghost" onclick="this.parentElement.remove()">हटाएं</button>
+    `;
+    document.getElementById("prizeInputs").appendChild(div);
+  }
+
+  function collectPrizeEntries() {
+    const rows = document.querySelectorAll("#prizeInputs .prize-row");
+    const list = [];
+    rows.forEach((r) => {
+      const rawNum = r.querySelector(".p-num").value.trim();
+      const pts = parseInt(r.querySelector(".p-pts").value, 10);
+      if (rawNum && pts > 0) {
+        const cleanNum = pad4(parseInt(rawNum, 10) || rawNum);
+        list.push({ num: cleanNum, prizePoints: pts });
+      }
+    });
+    return list;
+  }
+
+  function computeResultBreakdown(entries) {
+    return entries.map((item) => {
+      const matchingPicks = state.picks.filter((p) => p.num === item.num);
+      const count = matchingPicks.length;
+      if (count === 0) {
+        return {
+          num: item.num,
+          prizePoints: item.prizePoints,
+          count: 0,
+          perPick: 0,
+          winners: []
+        };
+      }
+      const perPick = item.prizePoints / count;
+      const byUser = {};
+      matchingPicks.forEach((p) => {
+        byUser[p.uid] = (byUser[p.uid] || 0) + 1;
+      });
+      const winners = Object.keys(byUser).map((uid) => ({
+        uid,
+        pickCount: byUser[uid],
+        wonPoints: Number((byUser[uid] * perPick).toFixed(2))
+      }));
+      return {
+        num: item.num,
+        prizePoints: item.prizePoints,
+        count,
+        perPick: Number(perPick.toFixed(2)),
+        winners
+      };
+    });
+  }
+
+  function previewResult() {
+    const entries = collectPrizeEntries();
+    const breakdown = computeResultBreakdown(entries);
+    const box = document.getElementById("resultPreviewBox");
+    if (!breakdown.length) {
+      box.innerHTML = `<div class="muted">कम से कम एक नंबर और इनामी पॉइंट्स भरें।</div>`;
+      return;
+    }
+    box.innerHTML = breakdown.map((b) => {
+      if (b.count === 0) {
+        return `<div class="card" style="padding:10px; margin-bottom:8px;">
+          <strong>#${b.num}</strong> — इनाम: <strong>${b.prizePoints}</strong> | <span class="muted">किसी ने नहीं चुना (0 विजेता)</span>
+        </div>`;
+      }
+      const winText = b.winners.map((w) => `${w.uid} (${w.pickCount} बार → <strong>${w.wonPoints} pts</strong>)`).join(", ");
+      return `<div class="card" style="paddi
+ng:10px; margin-bottom:8px;">
+        <strong>#${b.num}</strong> — इनाम: <strong>${b.prizePoints}</strong> ÷ ${b.count} एंट्री = <strong>${b.perPick} pts/एंट्री</strong><br/>
+        विजेता: ${winText}
+      </div>`;
+    }).join("");
+  }
+
+  function distributeManualResult() {
+    const entries = collectPrizeEntries();
+    if (!entries.length) return;
+    const breakdown = computeResultBreakdown(entries);
+    let totalDistributed = 0;
+
+    breakdown.forEach((b) => {
+      if (b.count > 0) {
+        totalDistributed += b.prizePoints;
+        b.winners.forEach((w) => {
+          if (state.users[w.uid]) {
+            state.users[w.uid].points = Number((Number(state.users[w.uid].points || 0) + w.wonPoints).toFixed(2));
+            pushLedger({
+              type: "WINNER_WIN",
+              detail: `नंबर ${b.num} पर ${w.uid} को ${w.wonPoints} पॉइंट्स मिले (${w.pickCount} एंट्री)`
+            });
+          }
+        });
+      }
+    });
+
+    state.adminPool = Number((Number(state.adminPool) - totalDistributed).toFixed(2));
+    state.phase = "RESULT_DECLARED";
+    state.lastResultSummary = breakdown;
+    pushLedger({
+      type: "RESULT_DECLARED",
+      detail: `Super Admin ने रिज़ल्ट घोषित किया। कुल इनाम बँटा: ${totalDistributed} पॉइंट्स`
+    });
+
+    saveState().then(() => {
+      previewResult();
+    });
+  }
+
+  function resetForNewRound() {
+    state.totalTokens = 0;
+    state.picks = [];
+    state.phase = "REGISTRATION";
+    Object.keys(state.users).forEach((uid) => {
+      state.users[uid].tokens = 0;
+    });
+    pushLedger({ type: "NEW_ROUND", detail: "नया राउंड शुरू किया गया (टोकन और नंबर रीसेट)" });
+    saveState();
+  }
+
+  function renderAll() {
+    document.getElementById("statusBadge").textContent = `Phase: ${state.phase}`;
+    document.getElementById("totalTokensView").textContent = state.totalTokens;
+    const maxNum = state.totalTokens > 0 ? pad4(state.totalTokens) : "0000";
+    document.getElementById("gridRangeView").textContent = `0001 – ${maxNum}`;
+    document.getElementById("adminPoolView").textContent = state.adminPool;
+
+    if (!currentUser || !state.users[currentUser]) return;
+    const me = state.users[currentUser];
+    document.getElementById("whoAmI").textContent = `${currentUser} (${me.role || "USER"})`;
+    document.getElementById("walletInfo").textContent = `पॉइंट्स: ${me.points || 0} | आपके टोकन: ${me.tokens || 0}`;
+
+    const myPicks = state.picks.filter((p) => p.uid === currentUser).map((p) => p.num);
+    document.getElementById("myPicksView").textContent = myPicks.length ? myPicks.join(", ") : "कोई नहीं";
+
+    const isSuper = me.role === "SUPERADMIN" || currentUser === "SUPERADMIN";
+    document.getElementById("adminCard").classList.toggle("hidden", !isSuper);
+
+    const gridEl = document.getElementById("numberGrid");
+    gridEl.innerHTML = "";
+    for (let i = 1; i <= state.totalTokens; i++) {
+      const code = pad4(i);
+      const countForNum = state.picks.filter((p) => p.num === code).length;
+      const btn = document.createElement("button");
+      btn.className = "num-btn" + (countForNum > 0 ? " picked" : "");
+      btn.innerHTML = `${code}<div class="muted">${countForNum}x</div>`;
+      btn.onclick = () => pickNumber(code);
+      gridEl.appendChild(btn);
+    }
+
+    if (isSuper) {
+      const rows = Object.keys(state.users).map((uid) => {
+        const u = state.users[uid];
+        return `<tr>
+          <td><strong>${uid}</strong></td>
+          <td>${u.password}</td>
+          <td>${u.points || 0}</td>
+          <td>${u.tokens || 0}</td>
+          <td>${u.blocked ? "BLOCKED" : "ACTIVE"}</td>
+        </tr>`;
+      }).join("");
+      document.getElementById("usersTableWrap").innerHTML = `
+        <table>
+          <thead><tr><th>ID</th><th>Pass</th><th>Points</th><th>Tokens</th><th>Status</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>`;
+    }
+
+    const lRows = state.ledger.slice(0, 40).map((l) => `
+      <tr>
+        <td><span class="badge">${l.type}</span></td>
+        <td>${l.detail}</td>
+        <td class="muted">${l.time || ""}</td>
+      </tr>`).join("");
+    document.getElementById("ledgerWrap").innerHTML = `
+      <table>
+        <thead><tr><th>Type</th><th>विवरण</th><th>समय</th></tr></thead>
+        <tbody>${lRows}</tbody>
+      </table>`;
+  }
+
+  initDefaultsIfEmpty();
+</script>
+</body>
+</html>
