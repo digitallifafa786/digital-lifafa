@@ -33,7 +33,7 @@
       padding: 16px;
       margin-bottom: 14px;
     }
-    h1, h2, h3 { margin: 0 0 10px 0; }
+    h1, h2, h3, h4 { margin: 0 0 10px 0; }
     .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
     .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
     input, select, button {
@@ -53,6 +53,10 @@
       font-weight: 700;
       cursor: pointer;
       border: none;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
     }
     button.green { background: var(--accent-2); color: #05130d; }
     button.red { background: var(--danger); color: #fff; }
@@ -135,8 +139,7 @@
       <span id="loginMsg" class="muted"></span>
     </div>
   </div>
-
-  <!-- MAIN APP -->
+    <!-- MAIN APP -->
   <div id="appArea" class="hidden">
     <div class="card">
       <div class="row" style="justify-content:space-between;">
@@ -171,6 +174,7 @@
         <div>Admin Pool पॉइंट्स: <strong id="adminPoolView">0</strong></div>
         <div>आपके चुने नंबर: <strong id="myPicksView">-</strong></div>
       </div>
+      <div id="cutoffStatusView" class="muted" style="margin-top:8px;"></div>
     </div>
 
     <!-- PLAYER ACTIONS -->
@@ -200,7 +204,7 @@
       <div class="grid-2">
         <!-- Phase & Pool -->
         <div class="card" style="background:var(--card-2); margin:0;">
-          <h3>गेम फेज़ व Pool</h3>
+          <h3>गेम फेज़, Cutoff व Pool</h3>
           <div class="row">
             <select id="phaseSelect">
               <option value="REGISTRATION">REGISTRATION (टोकन जारी)</option>
@@ -213,6 +217,10 @@
           <div class="row" style="margin-top:10px;">
             <input id="addPoolPts" type="number" placeholder="Admin Pool में पॉइंट्स जोड़ें" />
             <button class="green" onclick="addPointsToPool()">Pool जोड़ें</button>
+          </div>
+          <div style="margin-top:10px;">
+            <label class="muted" for="cutoffTimeInput">बुकिंग/नंबर चुनने की आखिरी तारीख व समय (Cutoff)</label>
+            <input id="cutoffTimeInput" type="datetime-local" onchange="saveCutoffTime(this.value)" />
           </div>
           <div style="margin-top:10px;">
             <button class="red" onclick="resetForNewRound()">नया राउंड शुरू करें (नंबर/रिज़ल्ट रीसेट)</button>
@@ -260,7 +268,14 @@
       <!-- USERS LIST -->
       <div style="margin-top:12px;">
         <h3>सभी यूज़र्स की स्थिति</h3>
+        <input id="userSearchInput" placeholder="यूज़र ID या Role से सर्च करें..." oninput="renderAll()" style="margin-bottom:8px;" />
         <div id="usersTableWrap"></div>
+      </div>
+
+      <!-- ALL PICKS LOG -->
+      <div class="card" style="background:var(--card-2); margin-top:12px;">
+        <h3>किसने कौन-सा नंबर चुना (All Picks)</h3>
+        <div id="allPicksAdminWrap"></div>
       </div>
     </div>
 
@@ -275,18 +290,18 @@
 <!-- Firebase SDK -->
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-<script>
+
+  <script>
   const firebaseConfig = {
-    apiKey: "REPLACE_WITH_YOUR_API_KEY",
-    authDomain: "digital-lifafa-srk.firebaseapp.com",
-    databaseURL: "https://digital-lifafa-srk-default-rtdb.firebaseio.com",
-    projectId: "digital-lifafa-srk",
-    storageBucket: "digital-lifafa-srk.appspot.com",
-    messagingSenderId: "REPLACE_WITH_SENDER_ID",
-    appId: "REPLACE_WITH_APP_ID"
+    apiKey: "AIzaSyAplld7DdeLmeypdjMBQohKfblLsMcdVHY",
+    authDomain: "digital-lifafa-69537.firebaseapp.com",
+    databaseURL: "https://digital-lifafa-69537-default-rtdb.firebaseio.com",
+    projectId: "digital-lifafa-69537",
+    storageBucket: "digital-lifafa-69537.firebasestorage.app",
+    messagingSenderId: "691409069208",
+    appId: "1:691409069208:web:7ff9f1ec28eede06515ced"
   };
 
-  // अगर आपने पहले से पूरा firebaseConfig नोट्स में सेव रखा है, तो ऊपर वाले ऑब्जेक्ट को उससे बदल दें
   if (!firebase.apps.length) {
     firebase.initializeApp(firebaseConfig);
   }
@@ -298,6 +313,7 @@
     phase: "REGISTRATION",
     adminPool: 10000,
     totalTokens: 0,
+    cutoffTime: "",
     users: {
       SUPERADMIN: { password: "admin123", points: 0, blocked: false, role: "SUPERADMIN", tokens: 0 }
     },
@@ -308,6 +324,12 @@
 
   function pad4(n) {
     return String(n).padStart(4, "0");
+  }
+
+  function isBookingExpired() {
+    if (!state.cutoffTime) return false;
+    const target = new Date(state.cutoffTime).getTime();
+    return !Number.isNaN(target) && Date.now() > target;
   }
 
   function initDefaultsIfEmpty() {
@@ -325,6 +347,7 @@
         phase: data.phase || "REGISTRATION",
         adminPool: Number(data.adminPool || 0),
         totalTokens: Number(data.totalTokens || 0),
+        cutoffTime: data.cutoffTime || "",
         users: data.users || state.users,
         picks: Array.isArray(data.picks) ? data.picks : [],
         ledger: Array.isArray(data.ledger) ? data.ledger : [],
@@ -400,6 +423,10 @@
 
   function buyTokens() {
     const msg = document.getElementById("playerMsg");
+    if (isBookingExpired()) {
+      msg.textContent = "बुकिंग/टोकन लेने का समय समाप्त हो गया है।";
+      return;
+    }
     if (state.phase !== "REGISTRATION") {
       msg.textContent = "अभी टोकन रजिस्ट्रेशन बंद है।";
       return;
@@ -418,7 +445,7 @@
     u.points = Number(u.points) - cost;
     u.tokens = Number(u.tokens || 0) + qty;
     state.totalTokens = Number(state.totalTokens) + qty;
-    state.adminPool = Number(state.adminPool) + cost; // Auto-Return
+    state.adminPool = Number(state.adminPool) + cost;
 
     pushLedger({
       type: "TOKEN_AUTO_RETURN",
@@ -432,6 +459,10 @@
 
   function pickNumber(numStr) {
     const msg = document.getElementById("playerMsg");
+    if (isBookingExpired()) {
+      msg.textContent = "नंबर चुनने का समय समाप्त हो गया है।";
+      return;
+    }
     if (state.phase !== "PICKING") {
       msg.textContent = "अभी नंबर चुनने का समय नहीं है।";
       return;
@@ -470,6 +501,16 @@
     pushLedger({ type: "POOL_ADD", detail: `Admin Pool में ${pts} पॉइंट्स जोड़े गए` });
     document.getElementById("addPoolPts").value = "";
     saveState();
+  }
+
+  function saveCutoffTime(val) {
+    state.cutoffTime = val || "";
+    pushLedger({
+      type: "CUTOFF_SET",
+      detail: `Cutoff समय सेट किया गया: ${state.cutoffTime || "कोई नहीं"}`
+    });
+    saveState();
+    renderAll();
   }
 
   function createOrUpdateUser() {
@@ -583,8 +624,7 @@
         </div>`;
       }
       const winText = b.winners.map((w) => `${w.uid} (${w.pickCount} बार → <strong>${w.wonPoints} pts</strong>)`).join(", ");
-      return `<div class="card" style="paddi
-ng:10px; margin-bottom:8px;">
+      return `<div class="card" style="padding:10px; margin-bottom:8px;">
         <strong>#${b.num}</strong> — इनाम: <strong>${b.prizePoints}</strong> ÷ ${b.count} एंट्री = <strong>${b.perPick} pts/एंट्री</strong><br/>
         विजेता: ${winText}
       </div>`;
@@ -628,11 +668,12 @@ ng:10px; margin-bottom:8px;">
   function resetForNewRound() {
     state.totalTokens = 0;
     state.picks = [];
+    state.cutoffTime = "";
     state.phase = "REGISTRATION";
     Object.keys(state.users).forEach((uid) => {
       state.users[uid].tokens = 0;
     });
-    pushLedger({ type: "NEW_ROUND", detail: "नया राउंड शुरू किया गया (टोकन और नंबर रीसेट)" });
+    pushLedger({ type: "NEW_ROUND", detail: "नया राउंड शुरू किया गया (टोकन, नंबर और Cutoff रीसेट)" });
     saveState();
   }
 
@@ -641,17 +682,36 @@ ng:10px; margin-bottom:8px;">
     document.getElementById("totalTokensView").textContent = state.totalTokens;
     const maxNum = state.totalTokens > 0 ? pad4(state.totalTokens) : "0000";
     document.getElementById("gridRangeView").textContent = `0001 – ${maxNum}`;
-    document.getElementById("adminPoolView").textContent = state.adminPool;
+
+    const expired = isBookingExpired();
+    const cutoffView = document.getElementById("cutoffStatusView");
+    if (cutoffView) {
+      cutoffView.textContent = state.cutoffTime
+        ? `Cutoff: ${new Date(state.cutoffTime).toLocaleString("hi-IN")} (${expired ? "समय समाप्त" : "चालू"})`
+        : "कोई Cutoff समय सेट नहीं है";
+    }
+
+    const cutoffInput = document.getElementById("cutoffTimeInput");
+    if (cutoffInput && document.activeElement !== cutoffInput) {
+      cutoffInput.value = state.cutoffTime || "";
+    }
 
     if (!currentUser || !state.users[currentUser]) return;
     const me = state.users[currentUser];
+    const isSuper = me.role === "SUPERADMIN" || currentUser === "SUPERADMIN";
+
+    const poolEl = document.getElementById("adminPoolView");
+    poolEl.textContent = isSuper ? state.adminPool : "Hidden";
+    if (poolEl.parentElement) {
+      poolEl.parentElement.classList.toggle("hidden", !isSuper);
+    }
+
     document.getElementById("whoAmI").textContent = `${currentUser} (${me.role || "USER"})`;
     document.getElementById("walletInfo").textContent = `पॉइंट्स: ${me.points || 0} | आपके टोकन: ${me.tokens || 0}`;
 
     const myPicks = state.picks.filter((p) => p.uid === currentUser).map((p) => p.num);
     document.getElementById("myPicksView").textContent = myPicks.length ? myPicks.join(", ") : "कोई नहीं";
 
-    const isSuper = me.role === "SUPERADMIN" || currentUser === "SUPERADMIN";
     document.getElementById("adminCard").classList.toggle("hidden", !isSuper);
 
     const gridEl = document.getElementById("numberGrid");
@@ -662,38 +722,69 @@ ng:10px; margin-bottom:8px;">
       const btn = document.createElement("button");
       btn.className = "num-btn" + (countForNum > 0 ? " picked" : "");
       btn.innerHTML = `${code}<div class="muted">${countForNum}x</div>`;
+      btn.disabled = expired;
       btn.onclick = () => pickNumber(code);
       gridEl.appendChild(btn);
     }
 
     if (isSuper) {
-      const rows = Object.keys(state.users).map((uid) => {
+      const searchVal = (document.getElementById("userSearchInput")?.value || "").trim().toLowerCase();
+      const filteredUids = Object.keys(state.users).filter((uid) => {
+        if (!searchVal) return true;
+        const u = state.users[uid] || {};
+        return uid.toLowerCase().includes(searchVal) || String(u.role || "").toLowerCase().includes(searchVal);
+      });
+
+      const rows = filteredUids.map((uid) => {
         const u = state.users[uid];
+        const userPicksCount = state.picks.filter((p) => p.uid === uid).length;
         return `<tr>
           <td><strong>${uid}</strong></td>
           <td>${u.password}</td>
           <td>${u.points || 0}</td>
-          <td>${u.tokens || 0}</td>
+          <td>${u.tokens || 0} (${userPicksCount} picks)</td>
           <td>${u.blocked ? "BLOCKED" : "ACTIVE"}</td>
         </tr>`;
       }).join("");
+
       document.getElementById("usersTableWrap").innerHTML = `
         <table>
           <thead><tr><th>ID</th><th>Pass</th><th>Points</th><th>Tokens</th><th>Status</th></tr></thead>
-          <tbody>${rows}</tbody>
+          <tbody>${rows || `<tr><td colspan="5">कोई यूज़र नहीं मिला</td></tr>`}</tbody>
         </table>`;
+
+      const picksWrap = document.getElementById("allPicksAdminWrap");
+      if (picksWrap) {
+        const pickRows = state.picks.slice().reverse().map((p) => `
+          <tr>
+            <td><strong>${p.num}</strong></td>
+            <td>${p.uid}</td>
+            <td class="muted">${p.time || ""}</td>
+          </tr>`).join("");
+
+        picksWrap.innerHTML = `
+          <table>
+            <thead><tr><th>Number</th><th>User ID</th><th>Time</th></tr></thead>
+            <tbody>${pickRows || `<tr><td colspan="3">अभी कोई नंबर नहीं चुना गया</td></tr>`}</tbody>
+          </table>`;
+      }
     }
 
-    const lRows = state.ledger.slice(0, 40).map((l) => `
+    const visibleLedger = isSuper
+      ? state.ledger.slice(0, 40)
+      : state.ledger.filter((l) => String(l.detail || "").includes(currentUser)).slice(0, 15);
+
+    const lRows = visibleLedger.map((l) => `
       <tr>
         <td><span class="badge">${l.type}</span></td>
         <td>${l.detail}</td>
         <td class="muted">${l.time || ""}</td>
       </tr>`).join("");
+
     document.getElementById("ledgerWrap").innerHTML = `
       <table>
         <thead><tr><th>Type</th><th>विवरण</th><th>समय</th></tr></thead>
-        <tbody>${lRows}</tbody>
+        <tbody>${lRows || `<tr><td colspan="3">कोई रिकॉर्ड नहीं</td></tr>`}</tbody>
       </table>`;
   }
 
