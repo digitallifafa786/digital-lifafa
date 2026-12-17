@@ -139,7 +139,8 @@
       <span id="loginMsg" class="muted"></span>
     </div>
   </div>
-    <!-- MAIN APP -->
+
+  <!-- MAIN APP -->
   <div id="appArea" class="hidden">
     <div class="card">
       <div class="row" style="justify-content:space-between;">
@@ -196,8 +197,7 @@
         <div id="numberGrid" class="num-grid"></div>
       </div>
     </div>
-
-    <!-- SUPER ADMIN PANEL -->
+        <!-- SUPER ADMIN PANEL -->
     <div id="adminCard" class="card hidden">
       <h2>👑 Super Admin कंट्रोल पैनल</h2>
 
@@ -231,13 +231,19 @@
         <div class="card" style="background:var(--card-2); margin:0;">
           <h3>यूज़र ID व पॉइंट्स</h3>
           <div class="grid-2">
-            <input id="newUid" placeholder="नई User ID (जैसे U0001)" />
+            <input id="newUid" placeholder="User ID (जैसे U0001 या Sonu)" />
             <input id="newUpass" placeholder="Password" />
           </div>
           <div class="row" style="margin-top:8px;">
-            <input id="newUpts" type="number" placeholder="शुरुआती पॉइंट्स (जैसे 500)" />
-            <button class="green" onclick="createOrUpdateUser()">ID बनाएं / पॉइंट्स दें</button>
+            <input id="newUpts" type="number" placeholder="पॉइंट्स डालें (जैसे 500)" />
+            <button class="green" onclick="createOrUpdateUser()">ID बनाएं / पॉइंट्स जोड़ें</button>
           </div>
+          <div class="row" style="margin-top:8px;">
+            <input id="deductPtsInput" type="number" min="1" placeholder="घटाने के लिए पॉइंट्स डालें (जैसे 100)" />
+            <button class="red" onclick="deductPointsFromUser()">पॉइंट घटाएँ</button>
+          </div>
+          <div id="adminUserMsg" class="muted" style="margin-top:6px;"></div>
+
           <div class="row" style="margin-top:10px;">
             <input id="targetUid" placeholder="Target User ID" />
             <input id="resetPassVal" placeholder="नया Password (रीसेट हेतु)" />
@@ -291,7 +297,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 
-  <script>
+<script>
   const firebaseConfig = {
     apiKey: "AIzaSyAplld7DdeLmeypdjMBQohKfblLsMcdVHY",
     authDomain: "digital-lifafa-69537.firebaseapp.com",
@@ -308,7 +314,9 @@
   const db = firebase.database();
 
   const TOKEN_COST = 50;
+  const SESSION_KEY = "digital_lifafa_session_uid";
   let currentUser = null;
+
   let state = {
     phase: "REGISTRATION",
     adminPool: 10000,
@@ -317,12 +325,11 @@
     users: {
       SUPERADMIN: { password: "admin123", points: 0, blocked: false, role: "SUPERADMIN", tokens: 0 }
     },
-    picks: [], // { uid, num, time }
+    picks: [],
     ledger: [],
     lastResultSummary: []
   };
-
-  function pad4(n) {
+    function pad4(n) {
     return String(n).padStart(4, "0");
   }
 
@@ -330,6 +337,24 @@
     if (!state.cutoffTime) return false;
     const target = new Date(state.cutoffTime).getTime();
     return !Number.isNaN(target) && Date.now() > target;
+  }
+
+  function openAppAfterLogin() {
+    document.getElementById("loginCard").classList.add("hidden");
+    document.getElementById("appArea").classList.remove("hidden");
+    renderAll();
+  }
+
+  function restoreSessionFromStorage() {
+    const savedUid = localStorage.getItem(SESSION_KEY);
+    if (!savedUid) return;
+    const u = state.users && state.users[savedUid];
+    if (u && !u.blocked) {
+      currentUser = savedUid;
+      openAppAfterLogin();
+    } else {
+      localStorage.removeItem(SESSION_KEY);
+    }
   }
 
   function initDefaultsIfEmpty() {
@@ -354,6 +379,7 @@
         lastResultSummary: Array.isArray(data.lastResultSummary) ? data.lastResultSummary : []
       };
       renderAll();
+      restoreSessionFromStorage();
     }
   });
 
@@ -384,14 +410,14 @@
       return;
     }
     currentUser = uid;
+    localStorage.setItem(SESSION_KEY, uid);
     msg.textContent = "";
-    document.getElementById("loginCard").classList.add("hidden");
-    document.getElementById("appArea").classList.remove("hidden");
-    renderAll();
+    openAppAfterLogin();
   }
 
   function logoutUser() {
     currentUser = null;
+    localStorage.removeItem(SESSION_KEY);
     document.getElementById("appArea").classList.add("hidden");
     document.getElementById("loginCard").classList.remove("hidden");
   }
@@ -517,17 +543,53 @@
     const uid = document.getElementById("newUid").value.trim();
     const pass = document.getElementById("newUpass").value.trim() || "1234";
     const pts = parseInt(document.getElementById("newUpts").value, 10) || 0;
-    if (!uid) return;
+    const msg = document.getElementById("adminUserMsg");
+    if (!uid) {
+      if (msg) msg.textContent = "पहले User ID डालें।";
+      return;
+    }
     if (!state.users[uid]) {
       state.users[uid] = { password: pass, points: pts, blocked: false, role: "USER", tokens: 0 };
       pushLedger({ type: "USER_CREATE", detail: `नई ID बनी: ${uid} (${pts} pts)` });
+      if (msg) msg.textContent = `नई ID ${uid} बन गई (${pts} पॉइंट्स)।`;
     } else {
       state.users[uid].points = Number(state.users[uid].points || 0) + pts;
       if (document.getElementById("newUpass").value.trim()) {
         state.users[uid].password = pass;
       }
       pushLedger({ type: "POINTS_CREDIT", detail: `${uid} को ${pts} पॉइंट्स दिए गए` });
+      if (msg) msg.textContent = `${uid} के पॉइंट्स में ${pts} जोड़ दिए गए।`;
     }
+    document.getElementById("newUpts").value = "";
+    saveState();
+  }
+
+  function deductPointsFromUser() {
+    const uid = document.getElementById("newUid").value.trim();
+    const deductAmt = Number(document.getElementById("deductPtsInput").value);
+    const msg = document.getElementById("adminUserMsg");
+
+    if (!uid || !state.users[uid]) {
+      if (msg) msg.textContent = "कृपया सही मौजूदा User ID डालें।";
+      return;
+    }
+    if (!deductAmt || deductAmt <= 0) {
+      if (msg) msg.textContent = "घटाने के लिए 0 से बड़ा सही नंबर डालें।";
+      return;
+    }
+
+    const currentPts = Number(state.users[uid].points || 0);
+    const actualDeducted = Math.min(currentPts, deductAmt);
+    const newPts = Math.max(0, currentPts - deductAmt);
+
+    state.users[uid].points = newPts;
+    pushLedger({
+      type: "POINTS_DEBIT",
+      detail: `${uid} से ${actualDeducted} पॉइंट्स घटाए गए (बाकी: ${newPts})`
+    });
+
+    document.getElementById("deductPtsInput").value = "";
+    if (msg) msg.textContent = `${uid} के पॉइंट्स अपडेट होकर ${newPts} हो गए।`;
     saveState();
   }
 
