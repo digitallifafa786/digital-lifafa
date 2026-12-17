@@ -71,7 +71,7 @@
     }
     .num-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
       gap: 8px;
       margin-top: 10px;
     }
@@ -87,6 +87,27 @@
     .num-btn.picked {
       border-color: var(--accent);
       background: rgba(245, 158, 11, 0.16);
+    }
+    .num-btn.won-num {
+      border-color: var(--accent-2);
+      background: rgba(16, 185, 129, 0.16);
+    }
+    .win-sub {
+      margin-top: 5px;
+      padding: 3px 4px;
+      border-radius: 6px;
+      background: rgba(16, 185, 129, 0.22);
+      color: #6ee7b7;
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 1.25;
+    }
+    .win-banner {
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid var(--accent-2);
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 12px;
     }
     table {
       width: 100%;
@@ -166,6 +187,13 @@
       </div>
     </div>
 
+    <!-- DECLARED RESULT CARD -->
+    <div id="resultDeclaredCard" class="card hidden">
+      <h3>🏆 घोषित रिज़ल्ट (Declared Result)</h3>
+      <div id="myWinBanner" class="win-banner"></div>
+      <div id="declaredResultList"></div>
+    </div>
+
     <!-- GAME SUMMARY -->
     <div class="card">
       <h3>मौजूदा राउंड का हाल</h3>
@@ -177,8 +205,7 @@
       </div>
       <div id="cutoffStatusView" class="muted" style="margin-top:8px;"></div>
     </div>
-
-    <!-- PLAYER ACTIONS -->
+        <!-- PLAYER ACTIONS -->
     <div id="playerCard" class="card">
       <h3>टोकन और नंबर चुनें</h3>
       <div class="row">
@@ -197,7 +224,8 @@
         <div id="numberGrid" class="num-grid"></div>
       </div>
     </div>
-        <!-- SUPER ADMIN PANEL -->
+
+    <!-- SUPER ADMIN PANEL -->
     <div id="adminCard" class="card hidden">
       <h2>👑 Super Admin कंट्रोल पैनल</h2>
 
@@ -258,8 +286,8 @@
         <h3>🏆 मैन्युअल रिज़ल्ट डालें (आप खुद नंबर और इनाम तय करें)</h3>
         <div id="prizeInputs">
           <div class="prize-row">
-            <input class="p-num" placeholder="नंबर (जैसे 0040)" />
-            <input class="p-pts" type="number" placeholder="इनामी पॉइंट्स (जैसे 5000)" />
+            <input class="p-num" placeholder="नंबर (जैसे 0040 या 0003)" />
+            <input class="p-pts" type="number" placeholder="इनामी पॉइंट्स (जैसे 50000)" />
             <button class="ghost" onclick="this.parentElement.remove()">हटाएं</button>
           </div>
         </div>
@@ -284,8 +312,7 @@
         <div id="allPicksAdminWrap"></div>
       </div>
     </div>
-
-    <!-- LEDGER -->
+        <!-- LEDGER -->
     <div class="card">
       <h3>📒 Ledger (लेन-देन का रिकॉर्ड)</h3>
       <div id="ledgerWrap"></div>
@@ -329,7 +356,8 @@
     ledger: [],
     lastResultSummary: []
   };
-    function pad4(n) {
+
+  function pad4(n) {
     return String(n).padStart(4, "0");
   }
 
@@ -565,12 +593,16 @@
   }
 
   function deductPointsFromUser() {
-    const uid = document.getElementById("newUid").value.trim();
+    const uid = (document.getElementById("targetUid").value || document.getElementById("newUid").value || "").trim();
     const deductAmt = Number(document.getElementById("deductPtsInput").value);
     const msg = document.getElementById("adminUserMsg");
 
     if (!uid || !state.users[uid]) {
       if (msg) msg.textContent = "कृपया सही मौजूदा User ID डालें।";
+      return;
+    }
+    if (uid === "SUPERADMIN") {
+      if (msg) msg.textContent = "SUPERADMIN से पॉइंट नहीं घटाए जा सकते।";
       return;
     }
     if (!deductAmt || deductAmt <= 0) {
@@ -580,16 +612,21 @@
 
     const currentPts = Number(state.users[uid].points || 0);
     const actualDeducted = Math.min(currentPts, deductAmt);
-    const newPts = Math.max(0, currentPts - deductAmt);
+    const newPts = Math.max(0, currentPts - actualDeducted);
 
     state.users[uid].points = newPts;
+    if (!state.users["SUPERADMIN"]) {
+      state.users["SUPERADMIN"] = { password: "admin123", points: 0, blocked: false, role: "SUPERADMIN", tokens: 0 };
+    }
+    state.users["SUPERADMIN"].points = Number(state.users["SUPERADMIN"].points || 0) + actualDeducted;
+
     pushLedger({
       type: "POINTS_DEBIT",
-      detail: `${uid} से ${actualDeducted} पॉइंट्स घटाए गए (बाकी: ${newPts})`
+      detail: `${uid} से ${actualDeducted} पॉइंट्स घटाए गए → SUPERADMIN को मिले (बाकी: ${newPts}, SUPERADMIN कुल: ${state.users["SUPERADMIN"].points})`
     });
 
     document.getElementById("deductPtsInput").value = "";
-    if (msg) msg.textContent = `${uid} के पॉइंट्स अपडेट होकर ${newPts} हो गए।`;
+    if (msg) msg.textContent = `${uid} से ${actualDeducted} पॉइंट्स कटकर SUPERADMIN में जुड़ गए (बाकी: ${newPts})।`;
     saveState();
   }
 
@@ -617,8 +654,8 @@
     const div = document.createElement("div");
     div.className = "prize-row";
     div.innerHTML = `
-      <input class="p-num" placeholder="नंबर (जैसे 0089)" />
-      <input class="p-pts" type="number" placeholder="इनामी पॉइंट्स (जैसे 4000)" />
+      <input class="p-num" placeholder="नंबर (जैसे 0089 या 0003)" />
+      <input class="p-pts" type="number" placeholder="इनामी पॉइंट्स (जैसे 50000)" />
       <button class="ghost" onclick="this.parentElement.remove()">हटाएं</button>
     `;
     document.getElementById("prizeInputs").appendChild(div);
@@ -651,7 +688,7 @@
           winners: []
         };
       }
-      const perPick = item.prizePoints / count;
+      const perPick = Math.floor(item.prizePoints / count);
       const byUser = {};
       matchingPicks.forEach((p) => {
         byUser[p.uid] = (byUser[p.uid] || 0) + 1;
@@ -659,13 +696,13 @@
       const winners = Object.keys(byUser).map((uid) => ({
         uid,
         pickCount: byUser[uid],
-        wonPoints: Number((byUser[uid] * perPick).toFixed(2))
+        wonPoints: byUser[uid] * perPick
       }));
       return {
         num: item.num,
         prizePoints: item.prizePoints,
         count,
-        perPick: Number(perPick.toFixed(2)),
+        perPick,
         winners
       };
     });
@@ -685,9 +722,9 @@
           <strong>#${b.num}</strong> — इनाम: <strong>${b.prizePoints}</strong> | <span class="muted">किसी ने नहीं चुना (0 विजेता)</span>
         </div>`;
       }
-      const winText = b.winners.map((w) => `${w.uid} (${w.pickCount} बार → <strong>${w.wonPoints} pts</strong>)`).join(", ");
+      const winText = b.winners.map((w) => `${w.uid} (${w.pickCount}x → <strong>${w.wonPoints} pts</strong>)`).join(", ");
       return `<div class="card" style="padding:10px; margin-bottom:8px;">
-        <strong>#${b.num}</strong> — इनाम: <strong>${b.prizePoints}</strong> ÷ ${b.count} एंट्री = <strong>${b.perPick} pts/एंट्री</strong><br/>
+        <strong>#${b.num}</strong> — इनाम: <strong>${b.prizePoints}</strong> ÷ ${b.count}x = <strong>${b.perPick} pts/1x</strong><br/>
         विजेता: ${winText}
       </div>`;
     }).join("");
@@ -704,17 +741,17 @@
         totalDistributed += b.prizePoints;
         b.winners.forEach((w) => {
           if (state.users[w.uid]) {
-            state.users[w.uid].points = Number((Number(state.users[w.uid].points || 0) + w.wonPoints).toFixed(2));
+            state.users[w.uid].points = Number(state.users[w.uid].points || 0) + w.wonPoints;
             pushLedger({
               type: "WINNER_WIN",
-              detail: `नंबर ${b.num} पर ${w.uid} को ${w.wonPoints} पॉइंट्स मिले (${w.pickCount} एंट्री)`
+              detail: `नंबर ${b.num} पर ${w.uid} को ${w.wonPoints} पॉइंट्स मिले (${w.pickCount}x)`
             });
           }
         });
       }
     });
 
-    state.adminPool = Number((Number(state.adminPool) - totalDistributed).toFixed(2));
+    state.adminPool = Number(state.adminPool) - totalDistributed;
     state.phase = "RESULT_DECLARED";
     state.lastResultSummary = breakdown;
     pushLedger({
@@ -730,13 +767,52 @@
   function resetForNewRound() {
     state.totalTokens = 0;
     state.picks = [];
+    state.lastResultSummary = [];
     state.cutoffTime = "";
     state.phase = "REGISTRATION";
     Object.keys(state.users).forEach((uid) => {
       state.users[uid].tokens = 0;
     });
-    pushLedger({ type: "NEW_ROUND", detail: "नया राउंड शुरू किया गया (टोकन, नंबर और Cutoff रीसेट)" });
+    pushLedger({ type: "NEW_ROUND", detail: "नया राउंड शुरू किया गया (टोकन, नंबर, रिज़ल्ट और Cutoff रीसेट)" });
     saveState();
+  }
+
+  function renderDeclaredResultBox() {
+    const card = document.getElementById("resultDeclaredCard");
+    const banner = document.getElementById("myWinBanner");
+    const listEl = document.getElementById("declaredResultList");
+    if (!card || !banner || !listEl) return;
+
+    const show = state.phase === "RESULT_DECLARED" && Array.isArray(state.lastResultSummary) && state.lastResultSummary.length > 0;
+    card.classList.toggle("hidden", !show);
+    if (!show) return;
+
+    let myTotal = 0;
+    const myItems = [];
+    state.lastResultSummary.forEach((b) => {
+      const hit = (b.winners || []).find((w) => w.uid === currentUser);
+      if (hit) {
+        myTotal += Number(hit.wonPoints || 0);
+        myItems.push(`नंबर <strong>#${b.num}</strong> (${hit.pickCount}x → <strong>+${hit.wonPoints} पॉइंट्स</strong>)`);
+      }
+    });
+
+    banner.innerHTML = myTotal > 0
+      ? `🎉 बधाई हो <strong>${currentUser}</strong>! आपको कुल <strong>${myTotal} पॉइंट्स</strong> मिले:<br/>${myItems.join(" • ")}`
+      : `इस राउंड में <strong>${currentUser}</strong> के किसी नंबर पर इनाम नहीं लगा।`;
+
+    listEl.innerHTML = state.lastResultSummary.map((b) => {
+      if (!b.winners || b.winners.length === 0) {
+        return `<div class="card" style="background:var(--card-2); padding:10px; margin-bottom:8px;">
+          <strong>#${b.num}</strong> — इनाम: <strong>${b.prizePoints}</strong> | <span class="muted">कोई विजेता नहीं</span>
+        </div>`;
+      }
+      const wStr = b.winners.map((w) => `<strong>${w.uid}</strong> (${w.pickCount}x = <strong>${w.wonPoints} pts</strong>)`).join(", ");
+      return `<div class="card" style="background:var(--card-2); padding:10px; margin-bottom:8px;">
+        <strong>#${b.num}</strong> — कुल इनाम: <strong>${b.prizePoints}</strong> | कुल एंट्री: <strong>${b.count}x</strong> | 1x का हिस्सा: <strong>${b.perPick} pts</strong><br/>
+        विजेता: ${wStr}
+      </div>`;
+    }).join("");
   }
 
   function renderAll() {
@@ -775,15 +851,30 @@
     document.getElementById("myPicksView").textContent = myPicks.length ? myPicks.join(", ") : "कोई नहीं";
 
     document.getElementById("adminCard").classList.toggle("hidden", !isSuper);
+    renderDeclaredResultBox();
+
+    const declaredMap = {};
+    if (state.phase === "RESULT_DECLARED" && Array.isArray(state.lastResultSummary)) {
+      state.lastResultSummary.forEach((b) => {
+        declaredMap[b.num] = b;
+      });
+    }
 
     const gridEl = document.getElementById("numberGrid");
     gridEl.innerHTML = "";
     for (let i = 1; i <= state.totalTokens; i++) {
       const code = pad4(i);
       const countForNum = state.picks.filter((p) => p.num === code).length;
+      const winInfo = declaredMap[code];
       const btn = document.createElement("button");
-      btn.className = "num-btn" + (countForNum > 0 ? " picked" : "");
-      btn.innerHTML = `${code}<div class="muted">${countForNum}x</div>`;
+      btn.className = "num-btn" + (countForNum > 0 ? " picked" : "") + (winInfo ? " won-num" : "");
+
+      const winBadge = winInfo
+        ? `<div class="win-sub">🏆 ${winInfo.prizePoints}<br/>${winInfo.perPick ? winInfo.perPick + " pts/1x" : "0 विजेता"}</div>`
+        : "";
+
+      btn.innerHTML = `${code}<d
+            btn.innerHTML = `${code}<div class="muted">${countForNum}x</div>${winBadge}`;
       btn.disabled = expired;
       btn.onclick = () => pickNumber(code);
       gridEl.appendChild(btn);
@@ -804,7 +895,7 @@
           <td><strong>${uid}</strong></td>
           <td>${u.password}</td>
           <td>${u.points || 0}</td>
-          <td>${u.tokens || 0} (${userPicksCount} picks)</td>
+          <td>${u.tokens \vert{}\vert{} 0} (${userPicksCount} picks)</td>
           <td>${u.blocked ? "BLOCKED" : "ACTIVE"}</td>
         </tr>`;
       }).join("");
