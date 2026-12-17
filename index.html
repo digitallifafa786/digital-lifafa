@@ -205,7 +205,7 @@
       </div>
       <div id="cutoffStatusView" class="muted" style="margin-top:8px;"></div>
     </div>
-        <!-- PLAYER ACTIONS -->
+    <!-- PLAYER ACTIONS -->
     <div id="playerCard" class="card">
       <h3>टोकन और नंबर चुनें</h3>
       <div class="row">
@@ -298,7 +298,6 @@
         </div>
         <div id="resultPreviewBox" style="margin-top:12px;"></div>
       </div>
-
       <!-- USERS LIST -->
       <div style="margin-top:12px;">
         <h3>सभी यूज़र्स की स्थिति</h3>
@@ -312,7 +311,8 @@
         <div id="allPicksAdminWrap"></div>
       </div>
     </div>
-        <!-- LEDGER -->
+
+    <!-- LEDGER -->
     <div class="card">
       <h3>📒 Ledger (लेन-देन का रिकॉर्ड)</h3>
       <div id="ledgerWrap"></div>
@@ -629,7 +629,6 @@
     if (msg) msg.textContent = `${uid} से ${actualDeducted} पॉइंट्स कटकर SUPERADMIN में जुड़ गए (बाकी: ${newPts})।`;
     saveState();
   }
-
   function adminResetPass() {
     const uid = document.getElementById("targetUid").value.trim();
     const np = document.getElementById("resetPassVal").value.trim();
@@ -873,8 +872,7 @@
         ? `<div class="win-sub">🏆 ${winInfo.prizePoints}<br/>${winInfo.perPick ? winInfo.perPick + " pts/1x" : "0 विजेता"}</div>`
         : "";
 
-      btn.innerHTML = `${code}<d
-            btn.innerHTML = `${code}<div class="muted">${countForNum}x</div>${winBadge}`;
+      btn.innerHTML = `${code}<div class="muted">${countForNum}x</div>${winBadge}`;
       btn.disabled = expired;
       btn.onclick = () => pickNumber(code);
       gridEl.appendChild(btn);
@@ -895,7 +893,7 @@
           <td><strong>${uid}</strong></td>
           <td>${u.password}</td>
           <td>${u.points || 0}</td>
-          <td>${u.tokens \vert{}\vert{} 0} (${userPicksCount} picks)</td>
+          <td>${u.tokens || 0} (${userPicksCount} picks)</td>
           <td>${u.blocked ? "BLOCKED" : "ACTIVE"}</td>
         </tr>`;
       }).join("");
